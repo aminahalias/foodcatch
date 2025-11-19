@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Penangkap Makanan Selamat</title>
+    <!-- Memuatkan Tailwind CSS untuk utiliti asas -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e0f2f1; /* Mint background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 10px;
+            overflow: hidden;
+        }
+
+        .game-container {
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            max-width: 500px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border: 5px solid #00bfa5;
+        }
+
+        #gameCanvas {
+            border: 2px solid #00bfa5;
+            background-color: #f0fff4; /* Pale green/white canvas */
+            cursor: none; /* Hide default cursor */
+            border-radius: 10px;
+            touch-action: none; /* Prevent default touch actions like scrolling */
+        }
+
+        .stats-bar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding: 10px 0;
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+
+        .item {
+            position: absolute;
+            font-size: 30px;
+            transition: transform 0.1s;
+            user-select: none;
+            cursor: default;
+        }
+
+        #basket {
+            position: absolute;
+            bottom: 10px;
+            width: 80px;
+            height: 60px;
+            background-color: #e57373; /* Reddish-brown basket color */
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 40px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            transition: left 0.05s ease-out;
+            cursor: pointer;
+            z-index: 10;
+        }
+        
+        /* Button Styling */
+        .btn-start {
+            background-image: linear-gradient(to right, #4caf50 0%, #388e3c 100%);
+            color: white;
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        
+        .btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Modal Styling */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 15px;
+            max-width: 350px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+        }
+        
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 15px;
+            }
+            .stats-bar {
+                font-size: 1rem;
+            }
+            #basket {
+                width: 70px;
+                height: 50px;
+                font-size: 30px;
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1 class="text-3xl font-extrabold text-teal-600 mb-3">Penangkap Makanan Selamat</h1>
+        
+        <div class="stats-bar">
+            <span class="text-gray-700">Skor: <span id="scoreDisplay" class="text-teal-600">0</span></span>
+            <span class="text-gray-700">Nyawa: <span id="livesDisplay" class="text-red-600">3</span></span>
+            <span class="text-gray-700">Masa: <span id="timerDisplay" class="text-blue-600">60s</span></span>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- Catcher element for movement tracking -->
+        <div id="basket">🧺</div>
+
+    </div>
+
+    <!-- Modal Mula/Tamat Permainan -->
+    <div id="gameModal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle" class="text-2xl font-bold mb-3 text-teal-600">Sedia untuk Bermain?</h2>
+            <p id="modalMessage" class="text-gray-700 mb-6">Tangkap makanan yang sihat (<span class="text-green-600 font-semibold">+10</span>) dan elak bakteria/makanan busuk (<span class="text-red-600 font-semibold">-15</span>). Gunakan tetikus atau jari untuk menggerakkan bakul!</p>
+            <button id="startButton" class="btn-start">Mula Permainan</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const basketElement = document.getElementById('basket');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const timerDisplay = document.getElementById('timerDisplay');
+        const gameModal = document.getElementById('gameModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const startButton = document.getElementById('startButton');
+
+        // Game Constants
+        const CANVAS_WIDTH = 450;
+        const CANVAS_HEIGHT = 400;
+        const GAME_DURATION = 60; // 60 seconds
+        const ITEM_SIZE = 30;
+        const BASKET_WIDTH = 80;
+        const BASKET_HEIGHT = 60;
+        const BASKET_Y = CANVAS_HEIGHT - BASKET_HEIGHT + 10; // Position basket slightly on top of bottom edge
+
+        // Game State
+        let score = 0;
+        let lives = 3;
+        let timeLeft = GAME_DURATION;
+        let isPlaying = false;
+        let items = [];
+        let basketX = CANVAS_WIDTH / 2 - BASKET_WIDTH / 2;
+        let itemDropRate = 1500; // Time in ms between new item drops
+        let lastDropTime = 0;
+        let gameLoopInterval;
+        let timerInterval;
+
+        // Item Definitions: [Emoji, Type, Score, Speed (pixels per tick)]
+        const ITEM_TYPES = [
+            // Good Food (Safe Food)
+            { emoji: '🍎', type: 'good', score: 10, speed: 1.5, color: '#4CAF50' },
+            { emoji: '🥕', type: 'good', score: 10, speed: 1.8, color: '#4CAF50' },
+            { emoji: '🍇', type: 'good', score: 10, speed: 1.6, color: '#4CAF50' },
+            { emoji: '🥦', type: 'good', score: 10, speed: 1.7, color: '#4CAF50' },
+            // Bad Food/Bacteria (Danger)
+            { emoji: '🦠', type: 'bad', score: -15, speed: 2.2, color: '#F44336' },
+            { emoji: '🤢', type: 'bad', score: -15, speed: 2.5, color: '#F44336' },
+            { emoji: '🍄', type: 'bad', score: -15, speed: 2.0, color: '#F44336' }, // Rotten food indicator
+        ];
+        
+        // --- Initialization and Setup ---
+
+        function setupCanvas() {
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+            basketElement.style.width = `${BASKET_WIDTH}px`;
+            basketElement.style.height = `${BASKET_HEIGHT}px`;
+            basketElement.style.top = `${BASKET_Y}px`;
+            basketElement.style.left = `${basketX}px`;
+            
+            // Set initial basket position in CSS
+            // The canvas element is centered, so we need to position the basket relative to the canvas parent (game-container)
+            // For simplicity, we just use absolute positioning and let CSS handle the centering within the container
+            basketElement.style.transform = 'translate(-50%, 0)'; 
+            basketElement.style.marginLeft = `${CANVAS_WIDTH / 2}px`;
+            basketElement.style.top = `${canvas.offsetTop + BASKET_Y - 5}px`; 
+        }
+
+        function startGame() {
+            clearInterval(gameLoopInterval);
+            clearInterval(timerInterval);
+            
+            score = 0;
+            lives = 3;
+            timeLeft = GAME_DURATION;
+            items = [];
+            isPlaying = true;
+            itemDropRate = 1500;
+            lastDropTime = 0;
+            
+            gameModal.style.display = 'none';
+            updateStats();
+            
+            gameLoopInterval = setInterval(gameLoop, 1000 / 60); // 60 FPS
+            timerInterval = setInterval(updateTimer, 1000);
+        }
+
+        function endGame(title, message) {
+            isPlaying = false;
+            clearInterval(gameLoopInterval);
+            clearInterval(timerInterval);
+
+            modalTitle.textContent = title;
+            modalMessage.innerHTML = `${message} <br><br>Skor Akhir: <span class="text-teal-600 font-bold">${score}</span>`;
+            startButton.textContent = 'Main Lagi';
+            gameModal.style.display = 'flex';
+        }
+
+        function updateTimer() {
+            if (!isPlaying) return;
+            timeLeft--;
+            timerDisplay.textContent = `${timeLeft}s`;
+            if (timeLeft <= 0) {
+                endGame("Tahniah! Anda Selamat!", "Anda berjaya melepasi ujian keselamatan makanan!");
+            }
+        }
+
+        function updateStats() {
+            scoreDisplay.textContent = score;
+            livesDisplay.textContent = lives;
+            basketElement.style.left = `${basketX}px`; // Update basket position
+            
+            if (lives <= 0) {
+                endGame("Permainan Tamat!", "Anda gagal mengawal pencemaran bakteria dan kehilangan semua nyawa.");
+            }
+        }
+
+        // --- Game Mechanics ---
+
+        function drawItems() {
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.font = `${ITEM_SIZE}px Inter`;
+            
+            items.forEach(item => {
+                ctx.fillText(item.emoji, item.x, item.y);
+            });
+        }
+
+        function updateItems() {
+            for (let i = items.length - 1; i >= 0; i--) {
+                const item = items[i];
+                item.y += item.speed;
+
+                // 1. Check for collision with basket
+                if (item.y + ITEM_SIZE / 2 >= BASKET_Y && item.y - ITEM_SIZE / 2 <= BASKET_Y + BASKET_HEIGHT) {
+                    if (item.x >= basketX && item.x <= basketX + BASKET_WIDTH) {
+                        // Collision!
+                        if (item.type === 'good') {
+                            score += item.score;
+                        } else {
+                            score += item.score; // Score is negative for bad items
+                            lives--;
+                        }
+                        items.splice(i, 1); // Remove item
+                        updateStats();
+                        continue;
+                    }
+                }
+
+                // 2. Check if item missed the basket (fell off the screen)
+                if (item.y > CANVAS_HEIGHT) {
+                    if (item.type === 'good') {
+                        // Missed a good item (optional penalty or just lives reduction)
+                        // No specific penalty, but let's just remove it.
+                    } else {
+                        // Missed a bad item (good job, but maybe small lives reduction for letting it drop near food prep area)
+                        // For simplicity, no penalty for missing a bad item.
+                    }
+                    items.splice(i, 1); // Remove item
+                }
+            }
+        }
+
+        function spawnItem() {
+            const now = Date.now();
+            if (now - lastDropTime > itemDropRate) {
+                const typeIndex = Math.floor(Math.random() * ITEM_TYPES.length);
+                const itemType = ITEM_TYPES[typeIndex];
+                
+                const newItem = {
+                    ...itemType,
+                    x: Math.random() * (CANVAS_WIDTH - ITEM_SIZE) + ITEM_SIZE / 2, // Centered position
+                    y: -ITEM_SIZE, // Start just above the canvas
+                };
+                items.push(newItem);
+                lastDropTime = now;
+                
+                // Increase difficulty slightly over time
+                if (itemDropRate > 500) {
+                    itemDropRate -= 20;
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            spawnItem();
+            updateItems();
+            drawItems();
+        }
+
+        // --- Input Handling (Mouse and Touch) ---
+
+        function updateBasketPosition(clientX) {
+            const rect = canvas.getBoundingClientRect();
+            // Calculate mouse position relative to the canvas
+            const relativeX = clientX - rect.left;
+            
+            // Map the relative X position to the basket's center
+            let newBasketX = relativeX - BASKET_WIDTH / 2;
+            
+            // Keep the basket within canvas bounds
+            newBasketX = Math.max(0, newBasketX);
+            newBasketX = Math.min(CANVAS_WIDTH - BASKET_WIDTH, newBasketX);
+            
+            // Update basket's game position (used for collision)
+            basketX = newBasketX;
+
+            // Update basket's DOM position (used for drawing)
+            const absoluteX = rect.left + newBasketX;
+            basketElement.style.left = `${newBasketX}px`;
+        }
+        
+        // Mouse Listeners
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isPlaying) return;
+            updateBasketPosition(e.clientX);
+        });
+
+        // Touch Listeners
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault(); // Prevent scrolling
+            if (!isPlaying || !e.touches[0]) return;
+            updateBasketPosition(e.touches[0].clientX);
+        }, { passive: false });
+
+        // Event Listener for start button
+        startButton.addEventListener('click', startGame);
+
+        // Initial setup on load
+        window.onload = () => {
+            setupCanvas();
+            gameModal.style.display = 'flex'; // Show modal initially
+        };
+
+    </script>
+</body>
+</html>
